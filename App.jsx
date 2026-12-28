@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef, useMemo } from "react";
+import { useState, useEffect, useRef, useMemo } from "react";
 import { createClient } from "@supabase/supabase-js";
 
 const supabase = createClient(
@@ -163,7 +163,7 @@ function Login({ motivo }) {
   }
 
   return (
-    <div className="min-h-screen bg-slate-100 flex items-center justify-center p-6">
+    <div className="min-h-screen bg-slate-100 flex items-center justify-center p-6" style={{ paddingTop: "calc(1.5rem + env(safe-area-inset-top))" }}>
       <div className="w-full max-w-sm bg-white rounded-2xl shadow-sm p-7 border border-slate-200">
         {(!quien || cambiando) && (
           <>
@@ -222,7 +222,7 @@ function CodigoNuevo({ onListo }) {
   }
   const campo = "w-full border border-slate-300 rounded-lg px-4 py-3 text-lg tracking-widest text-center mb-3";
   return (
-    <div className="min-h-screen bg-slate-100 flex items-center justify-center p-6">
+    <div className="min-h-screen bg-slate-100 flex items-center justify-center p-6" style={{ paddingTop: "calc(1.5rem + env(safe-area-inset-top))" }}>
       <div className="w-full max-w-sm bg-white rounded-2xl shadow-sm p-7 border border-slate-200">
         <h1 className="text-xl font-bold text-slate-900">Pon tu código nuevo</h1>
         <p className="text-slate-500 mt-1 mb-5 text-sm">Cuatro dígitos. Es el que vas a usar para entrar.</p>
@@ -272,16 +272,11 @@ function FotoUnica({ foto, onFoto, titulo, obligatoria, falta }) {
 function TiendaSelect({ tiendas, valor, onChange }) {
   const [q, setQ] = useState("");
   const sel = tiendas.find((t) => t.id === valor);
-  const ordenadas = useMemo(() => {
-    const peso = { home_depot: 0, walmart: 1, nationals: 2 };
-    return [...tiendas].sort((a, b) => (peso[a.cadena] ?? 9) - (peso[b.cadena] ?? 9) || a.nombre.localeCompare(b.nombre));
-  }, [tiendas]);
   const res = useMemo(() => {
     const toks = fold(q).split(/\s+/).filter(Boolean);
-    if (!toks.length) return ordenadas;
-    return ordenadas.filter((t) => { const f = fold(t.nombre + " " + (CADENAS[t.cadena] || "")); return toks.every((x) => f.includes(x)); });
-  }, [q, ordenadas]);
-  const esFav = (t) => t.cadena in { home_depot: 1, walmart: 1, nationals: 1 };
+    if (!toks.length) return [];
+    return tiendas.filter((t) => { const f = fold(t.nombre + " " + (CADENAS[t.cadena] || "")); return toks.every((x) => f.includes(x)); });
+  }, [q, tiendas]);
   if (sel) return (
     <div className="rounded-xl border border-accent bg-accent-soft p-4 flex items-center justify-between gap-3">
       <div><div className="font-bold text-lg text-slate-900">{sel.nombre}</div><div className="text-xs text-slate-500">{CADENAS[sel.cadena] || sel.cadena}</div></div>
@@ -292,16 +287,12 @@ function TiendaSelect({ tiendas, valor, onChange }) {
     <div>
       <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Busca la tienda..." className="w-full border border-slate-300 rounded-lg px-4 py-3 text-lg mb-2" />
       <div className="max-h-72 overflow-y-auto space-y-2">
-        {res.map((t, i) => (
-          <React.Fragment key={t.id}>
-            {!q && i === 0 && esFav(t) && <div className="text-[11px] font-bold uppercase tracking-wide text-accent px-1 pt-1">Favoritas</div>}
-            {!q && i > 0 && esFav(res[i - 1]) && !esFav(t) && <div className="text-[11px] font-bold uppercase tracking-wide text-slate-400 px-1 pt-3">Ferreterías</div>}
-            <button onClick={() => onChange(t.id)} className={`w-full text-left rounded-lg border px-4 py-3 active:bg-slate-100 ${esFav(t) ? "border-accent/40 bg-accent-soft/40" : "border-slate-300 bg-white"}`}>
-              <div className="font-semibold text-slate-800">{t.nombre}</div><div className="text-xs text-slate-400">{CADENAS[t.cadena] || t.cadena}</div>
-            </button>
-          </React.Fragment>
+        {res.map((t) => (
+          <button key={t.id} onClick={() => onChange(t.id)} className="w-full text-left rounded-lg border border-slate-300 bg-white px-4 py-3 active:bg-slate-100">
+            <div className="font-semibold text-slate-800">{t.nombre}</div><div className="text-xs text-slate-400">{CADENAS[t.cadena] || t.cadena}</div>
+          </button>
         ))}
-        {res.length === 0 && <p className="text-sm text-slate-400 px-1 py-2">No hay tiendas. Un admin las añade.</p>}
+        {q && res.length === 0 && <p className="text-sm text-slate-400 px-1 py-2">No encontramos esa tienda.</p>}
       </div>
     </div>
   );
@@ -757,7 +748,7 @@ export default function App() {
 function Pantalla({ userData, cerrar, onAtras, children }) {
   return (
     <div className="min-h-screen bg-slate-50">
-      <header className="bg-slate-900 sticky top-0 z-10 px-4 py-3 flex items-center justify-between gap-3">
+      <header className="bg-slate-900 sticky top-0 z-10 px-4 py-3 flex items-center justify-between gap-3" style={{ paddingTop: "calc(0.75rem + env(safe-area-inset-top))" }}>
         <div className="flex items-center gap-3 min-w-0">
           {onAtras && (
             <button onClick={onAtras} aria-label="Atrás" className="shrink-0 w-9 h-9 rounded-lg bg-slate-800 text-white flex items-center justify-center text-lg leading-none">&#8592;</button>
