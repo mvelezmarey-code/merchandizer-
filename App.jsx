@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, useMemo } from "react";
+import React, { useState, useEffect, useRef, useMemo } from "react";
 import { createClient } from "@supabase/supabase-js";
 
 const supabase = createClient(
@@ -272,11 +272,16 @@ function FotoUnica({ foto, onFoto, titulo, obligatoria, falta }) {
 function TiendaSelect({ tiendas, valor, onChange }) {
   const [q, setQ] = useState("");
   const sel = tiendas.find((t) => t.id === valor);
+  const ordenadas = useMemo(() => {
+    const peso = { home_depot: 0, walmart: 1, nationals: 2 };
+    return [...tiendas].sort((a, b) => (peso[a.cadena] ?? 9) - (peso[b.cadena] ?? 9) || a.nombre.localeCompare(b.nombre));
+  }, [tiendas]);
   const res = useMemo(() => {
     const toks = fold(q).split(/\s+/).filter(Boolean);
-    if (!toks.length) return tiendas;
-    return tiendas.filter((t) => { const f = fold(t.nombre + " " + (CADENAS[t.cadena] || "")); return toks.every((x) => f.includes(x)); });
-  }, [q, tiendas]);
+    if (!toks.length) return ordenadas;
+    return ordenadas.filter((t) => { const f = fold(t.nombre + " " + (CADENAS[t.cadena] || "")); return toks.every((x) => f.includes(x)); });
+  }, [q, ordenadas]);
+  const esFav = (t) => t.cadena in { home_depot: 1, walmart: 1, nationals: 1 };
   if (sel) return (
     <div className="rounded-xl border border-accent bg-accent-soft p-4 flex items-center justify-between gap-3">
       <div><div className="font-bold text-lg text-slate-900">{sel.nombre}</div><div className="text-xs text-slate-500">{CADENAS[sel.cadena] || sel.cadena}</div></div>
@@ -287,10 +292,14 @@ function TiendaSelect({ tiendas, valor, onChange }) {
     <div>
       <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Busca la tienda..." className="w-full border border-slate-300 rounded-lg px-4 py-3 text-lg mb-2" />
       <div className="max-h-72 overflow-y-auto space-y-2">
-        {res.map((t) => (
-          <button key={t.id} onClick={() => onChange(t.id)} className="w-full text-left rounded-lg border border-slate-300 bg-white px-4 py-3 active:bg-slate-100">
-            <div className="font-semibold text-slate-800">{t.nombre}</div><div className="text-xs text-slate-400">{CADENAS[t.cadena] || t.cadena}</div>
-          </button>
+        {res.map((t, i) => (
+          <React.Fragment key={t.id}>
+            {!q && i === 0 && esFav(t) && <div className="text-[11px] font-bold uppercase tracking-wide text-accent px-1 pt-1">Favoritas</div>}
+            {!q && i > 0 && esFav(res[i - 1]) && !esFav(t) && <div className="text-[11px] font-bold uppercase tracking-wide text-slate-400 px-1 pt-3">Ferreterías</div>}
+            <button onClick={() => onChange(t.id)} className={`w-full text-left rounded-lg border px-4 py-3 active:bg-slate-100 ${esFav(t) ? "border-accent/40 bg-accent-soft/40" : "border-slate-300 bg-white"}`}>
+              <div className="font-semibold text-slate-800">{t.nombre}</div><div className="text-xs text-slate-400">{CADENAS[t.cadena] || t.cadena}</div>
+            </button>
+          </React.Fragment>
         ))}
         {res.length === 0 && <p className="text-sm text-slate-400 px-1 py-2">No hay tiendas. Un admin las añade.</p>}
       </div>
@@ -650,9 +659,16 @@ function AdminUsuarios() {
 }
 
 /* ===================== App root ===================== */
-function Home({ onNueva, onActividad }) {
+function Home({ onNueva, onActividad, onRefrescar, ultima, refrescando }) {
+  const hora = ultima ? ultima.toLocaleTimeString("es-PR", { hour: "numeric", minute: "2-digit" }) : "—";
   return (
     <div>
+      <div className="flex items-center justify-between gap-3 mb-4">
+        <div className="text-xs text-slate-500">Última actualización<div className="font-semibold text-slate-700 text-sm">{hora}</div></div>
+        <button onClick={onRefrescar} disabled={refrescando} className="shrink-0 rounded-lg border border-slate-200 bg-white px-4 py-2 text-sm font-semibold text-accent disabled:opacity-50">
+          {refrescando ? "Actualizando..." : "Actualizar"}
+        </button>
+      </div>
       <button onClick={onNueva} className="w-full text-left rounded-2xl border-2 border-accent bg-accent text-white px-5 py-4 mb-3">
         <span className="block text-xl font-bold leading-tight">Comenzar visita</span>
         <span className="block text-sm mt-0.5 opacity-85">Lee tu ubicación y confirma la tienda</span>
@@ -674,6 +690,13 @@ export default function App() {
   const [tab, setTab] = useState("inicio");
   const [modo, setModo] = useState(null); // visita | actividad
   const [tiendas, setTiendas] = useState([]);
+  const [ultima, setUltima] = useState(null);
+  const [refrescando, setRefrescando] = useState(false);
+  const cargarTiendas = async () => {
+    setRefrescando(true);
+    const { data } = await supabase.from("tiendas").select("id, nombre, cadena, pueblo_id").eq("activo", true).order("nombre");
+    setTiendas(data || []); setUltima(new Date()); setRefrescando(false);
+  };
 
   useEffect(() => {
     supabase.auth.getSession().then(async ({ data }) => {
@@ -698,7 +721,7 @@ export default function App() {
 
   useEffect(() => {
     if (!userData) return;
-    supabase.from("tiendas").select("id, nombre, cadena, pueblo_id").eq("activo", true).order("nombre").then(({ data }) => setTiendas(data || []));
+    cargarTiendas();
   }, [userData]);
 
   if (recuperando) return <CodigoNuevo onListo={() => { setRecuperando(false); location.href = location.origin; }} />;
@@ -709,16 +732,16 @@ export default function App() {
   const cerrar = async () => { await salir(); location.reload(); };
 
   // modos de pantalla completa
-  if (modo === "visita") return (<Pantalla userData={userData} cerrar={cerrar} onAtras={() => setModo(null)}><NuevaVisita user={userData} tiendas={tiendas} onGuardado={() => { setModo(null); setTab("visitas"); }} onCancelar={() => setModo(null)} /></Pantalla>);
-  if (modo === "actividad") return (<Pantalla userData={userData} cerrar={cerrar} onAtras={() => setModo(null)}><OtraActividad user={userData} onGuardado={() => setModo(null)} onCancelar={() => setModo(null)} /></Pantalla>);
+  if (modo === "visita") return (<Pantalla userData={userData} onAtras={() => setModo(null)}><NuevaVisita user={userData} tiendas={tiendas} onGuardado={() => { setModo(null); setTab("visitas"); }} onCancelar={() => setModo(null)} /></Pantalla>);
+  if (modo === "actividad") return (<Pantalla userData={userData} onAtras={() => setModo(null)}><OtraActividad user={userData} onGuardado={() => setModo(null)} onCancelar={() => setModo(null)} /></Pantalla>);
 
   const tabs = esAdmin
     ? [["inicio", "Inicio"], ["visitas", "Visitas"], ["gastos", "Gastos"], ["usuarios", "Usuarios"]]
     : [["inicio", "Inicio"], ["visitas", "Visitas"], ["gastos", "Gastos"]];
 
   return (
-    <Pantalla userData={userData} cerrar={cerrar}>
-      {tab === "inicio" && <Home onNueva={() => setModo("visita")} onActividad={() => setModo("actividad")} />}
+    <Pantalla userData={userData} cerrar={tab === "inicio" ? cerrar : null}>
+      {tab === "inicio" && <Home onNueva={() => setModo("visita")} onActividad={() => setModo("actividad")} onRefrescar={cargarTiendas} ultima={ultima} refrescando={refrescando} />}
       {tab === "visitas" && <Visitas user={userData} esAdmin={esAdmin} />}
       {tab === "gastos" && <Gastos user={userData} esAdmin={esAdmin} />}
       {tab === "usuarios" && esAdmin && <AdminUsuarios />}
@@ -741,7 +764,7 @@ function Pantalla({ userData, cerrar, onAtras, children }) {
           )}
           <div className="min-w-0"><div className="font-bold truncate">{userData.nombre}</div><div className="text-slate-400 text-xs">Merchandisers Marey{userData.rol === "admin" ? " · Admin" : ""}</div></div>
         </div>
-        <button onClick={cerrar} className="text-sm text-slate-500 underline shrink-0">Salir</button>
+        {cerrar && <button onClick={cerrar} className="text-sm text-slate-500 underline shrink-0">Salir</button>}
       </header>
       <main className="max-w-md mx-auto px-4 py-5 pb-24">{children}</main>
     </div>
