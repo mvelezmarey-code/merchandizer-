@@ -709,8 +709,8 @@ export default function App() {
   const cerrar = async () => { await salir(); location.reload(); };
 
   // modos de pantalla completa
-  if (modo === "visita") return (<Pantalla userData={userData} cerrar={cerrar}><NuevaVisita user={userData} tiendas={tiendas} onGuardado={() => { setModo(null); setTab("visitas"); }} onCancelar={() => setModo(null)} /></Pantalla>);
-  if (modo === "actividad") return (<Pantalla userData={userData} cerrar={cerrar}><OtraActividad user={userData} onGuardado={() => setModo(null)} onCancelar={() => setModo(null)} /></Pantalla>);
+  if (modo === "visita") return (<Pantalla userData={userData} cerrar={cerrar} onAtras={() => setModo(null)}><NuevaVisita user={userData} tiendas={tiendas} onGuardado={() => { setModo(null); setTab("visitas"); }} onCancelar={() => setModo(null)} /></Pantalla>);
+  if (modo === "actividad") return (<Pantalla userData={userData} cerrar={cerrar} onAtras={() => setModo(null)}><OtraActividad user={userData} onGuardado={() => setModo(null)} onCancelar={() => setModo(null)} /></Pantalla>);
 
   const tabs = esAdmin
     ? [["inicio", "Inicio"], ["visitas", "Visitas"], ["gastos", "Gastos"], ["usuarios", "Usuarios"]]
@@ -731,12 +731,17 @@ export default function App() {
   );
 }
 
-function Pantalla({ userData, cerrar, children }) {
+function Pantalla({ userData, cerrar, onAtras, children }) {
   return (
     <div className="min-h-screen bg-slate-50">
-      <header className="bg-slate-900 sticky top-0 z-10 px-4 py-3 flex items-center justify-between">
-        <div><div className="font-bold">{userData.nombre}</div><div className="text-slate-400 text-xs">Merchandisers Marey{userData.rol === "admin" ? " · Admin" : ""}</div></div>
-        <button onClick={cerrar} className="text-sm text-slate-500 underline">Salir</button>
+      <header className="bg-slate-900 sticky top-0 z-10 px-4 py-3 flex items-center justify-between gap-3">
+        <div className="flex items-center gap-3 min-w-0">
+          {onAtras && (
+            <button onClick={onAtras} aria-label="Atrás" className="shrink-0 w-9 h-9 rounded-lg bg-slate-800 text-white flex items-center justify-center text-lg leading-none">&#8592;</button>
+          )}
+          <div className="min-w-0"><div className="font-bold truncate">{userData.nombre}</div><div className="text-slate-400 text-xs">Merchandisers Marey{userData.rol === "admin" ? " · Admin" : ""}</div></div>
+        </div>
+        <button onClick={cerrar} className="text-sm text-slate-500 underline shrink-0">Salir</button>
       </header>
       <main className="max-w-md mx-auto px-4 py-5 pb-24">{children}</main>
     </div>
