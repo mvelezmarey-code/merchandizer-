@@ -7,7 +7,7 @@ const supabase = createClient(
 );
 
 /* ===================== Constantes y helpers ===================== */
-const APP_VERSION = "v1.1 · 28 dic";
+const APP_VERSION = "v1.4 · 28 dic";
 const LARGO_CODIGO = 4;
 const SUFIJO = "::merch-marey";        // Auth exige 6+ caracteres; el usuario nunca lo ve
 const aPassword = (c) => c + SUFIJO;
@@ -652,12 +652,32 @@ function AdminUsuarios() {
 }
 
 /* ===================== App root ===================== */
-function Home({ onNueva, onActividad, onRefrescar, ultima, refrescando }) {
+function Home({ user, onNueva, onActividad, onRefrescar, ultima, refrescando }) {
+  const [hoy, setHoy] = useState([]);
+  useEffect(() => {
+    (async () => {
+      const f = hoyPR();
+      const [v, a, g] = await Promise.all([
+        supabase.from("visitas").select("id, created_at, segundos, hubo_credito, hubo_pop, hubo_cobro, cobro_monto, tiendas(nombre)").eq("merchandiser_id", user.id).eq("fecha", f),
+        supabase.from("actividades").select("id, created_at, tipo").eq("merchandiser_id", user.id).eq("fecha", f),
+        supabase.from("gastos").select("id, created_at, tipo, monto").eq("usuario_id", user.id).eq("fecha", f),
+      ]);
+      const items = [
+        ...(v.data || []).map((x) => ({ k: "v", t: x.created_at, titulo: x.tiendas?.nombre || "Visita", sub: [x.hubo_credito && "Crédito", x.hubo_pop && "POP", x.hubo_cobro && money(x.cobro_monto)].filter(Boolean).join(" · ") || "Solo góndola", extra: x.segundos != null ? `${Math.max(1, Math.round(x.segundos / 60))} min` : "" })),
+        ...(a.data || []).map((x) => ({ k: "a", t: x.created_at, titulo: x.tipo, sub: "Actividad", extra: "" })),
+        ...(g.data || []).map((x) => ({ k: "g", t: x.created_at, titulo: (TIPOS_GASTO.find((t) => t.id === x.tipo)?.nombre || x.tipo), sub: "Gasto", extra: money(x.monto) })),
+      ].sort((p, q) => new Date(q.t) - new Date(p.t));
+      setHoy(items);
+    })();
+  }, [user.id, ultima]);
+  const nVis = hoy.filter((x) => x.k === "v").length;
   const hora = ultima ? ultima.toLocaleTimeString("es-PR", { hour: "numeric", minute: "2-digit" }) : "—";
+  const fechaRaw = new Date().toLocaleDateString("es-PR", { timeZone: "America/Puerto_Rico", weekday: "long", day: "numeric", month: "long", year: "numeric" });
+  const fecha = fechaRaw.charAt(0).toUpperCase() + fechaRaw.slice(1);
   return (
     <div>
       <div className="flex items-center justify-between gap-3 mb-4">
-        <div className="text-xs text-slate-500">Última actualización<div className="font-semibold text-slate-700 text-sm">{hora}</div></div>
+        <div><div className="font-bold text-slate-900 text-lg leading-tight">{fecha}</div><div className="text-xs text-slate-500">Actualizado {hora}</div></div>
         <button onClick={onRefrescar} disabled={refrescando} className="shrink-0 rounded-lg border border-slate-200 bg-white px-4 py-2 text-sm font-semibold text-accent disabled:opacity-50">
           {refrescando ? "Actualizando..." : "Actualizar"}
         </button>
@@ -670,6 +690,30 @@ function Home({ onNueva, onActividad, onRefrescar, ultima, refrescando }) {
         <span className="block text-xl font-bold leading-tight">Otra actividad</span>
         <span className="block text-sm mt-0.5 text-slate-500">Restock en Marey, oficina, otro</span>
       </button>
+
+      <div className="flex items-baseline justify-between mt-6 mb-2">
+        <div className="text-sm font-bold uppercase tracking-wide text-slate-500">Hoy</div>
+        <div className="text-xs text-slate-500">{nVis} {nVis === 1 ? "visita" : "visitas"}</div>
+      </div>
+      {hoy.length === 0 ? (
+        <div className="rounded-xl border border-dashed border-slate-300 bg-white px-4 py-5 text-sm text-slate-400 text-center">Todavía no has registrado nada hoy.</div>
+      ) : (
+        <div className="rounded-xl border border-slate-200 bg-white divide-y divide-slate-100">
+          {hoy.map((x) => (
+            <div key={x.k + x.t} className="flex items-center gap-3 px-4 py-3">
+              <div className={`w-2 h-2 rounded-full shrink-0 ${x.k === "v" ? "bg-accent" : x.k === "g" ? "bg-blue-500" : "bg-slate-400"}`} />
+              <div className="min-w-0 flex-1">
+                <div className="font-semibold text-slate-800 truncate">{x.titulo}</div>
+                <div className="text-xs text-slate-500 truncate">{x.sub}</div>
+              </div>
+              <div className="text-right shrink-0">
+                <div className="text-xs font-semibold text-slate-700">{x.extra}</div>
+                <div className="text-[11px] text-slate-400">{new Date(x.t).toLocaleTimeString("es-PR", { timeZone: "America/Puerto_Rico", hour: "numeric", minute: "2-digit" })}</div>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
     </div>
   );
 }
@@ -734,17 +778,27 @@ export default function App() {
 
   return (
     <Pantalla userData={userData} cerrar={tab === "inicio" ? cerrar : null}>
-      {tab === "inicio" && <Home onNueva={() => setModo("visita")} onActividad={() => setModo("actividad")} onRefrescar={cargarTiendas} ultima={ultima} refrescando={refrescando} />}
+      {tab === "inicio" && <Home user={userData} onNueva={() => setModo("visita")} onActividad={() => setModo("actividad")} onRefrescar={cargarTiendas} ultima={ultima} refrescando={refrescando} />}
       {tab === "visitas" && <Visitas user={userData} esAdmin={esAdmin} />}
       {tab === "gastos" && <Gastos user={userData} esAdmin={esAdmin} />}
       {tab === "usuarios" && esAdmin && <AdminUsuarios />}
-      <nav className="fixed bottom-0 left-0 right-0 bg-white border-t border-slate-200 flex" style={{ paddingBottom: "env(safe-area-inset-bottom)" }}>
+      <nav className="fixed bottom-0 left-0 right-0 bg-white border-t border-slate-200 flex gap-1 px-2 pt-1.5" style={{ paddingBottom: "calc(0.625rem + env(safe-area-inset-bottom))" }}>
         {tabs.map(([k, l]) => (
-          <button key={k} onClick={() => setTab(k)} className={`flex-1 py-3 text-xs font-semibold ${tab === k ? "text-accent" : "text-slate-400"}`}>{l}</button>
+          <button key={k} onClick={() => setTab(k)} className={`flex-1 flex flex-col items-center gap-0.5 py-2 rounded-xl text-[11px] font-semibold ${tab === k ? "bg-accent-soft text-accent" : "text-slate-400"}`}>
+            <IconTab k={k} />{l}
+          </button>
         ))}
       </nav>
     </Pantalla>
   );
+}
+
+function IconTab({ k }) {
+  const p = { className: "w-[22px] h-[22px]", viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: 1.9, strokeLinecap: "round", strokeLinejoin: "round" };
+  if (k === "inicio") return <svg {...p}><path d="M3 11l9-8 9 8v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z" /></svg>;
+  if (k === "visitas") return <svg {...p}><path d="M12 21s-7-6.2-7-11a7 7 0 0 1 14 0c0 4.8-7 11-7 11z" /><circle cx="12" cy="10" r="2.5" /></svg>;
+  if (k === "gastos") return <svg {...p}><rect x="3" y="6" width="18" height="12" rx="2" /><circle cx="12" cy="12" r="2.5" /></svg>;
+  return <svg {...p}><circle cx="9" cy="8" r="3.5" /><path d="M2.5 20a6.5 6.5 0 0 1 13 0" /><circle cx="17" cy="9" r="2.5" /><path d="M15.5 14.5a5 5 0 0 1 6 4.5" /></svg>;
 }
 
 function Pantalla({ userData, cerrar, onAtras, children }) {
@@ -759,7 +813,7 @@ function Pantalla({ userData, cerrar, onAtras, children }) {
         </div>
         {cerrar && <button onClick={cerrar} className="text-sm text-slate-500 underline shrink-0">Salir</button>}
       </header>
-      <main className="max-w-md mx-auto px-4 py-5 pb-24">{children}</main>
+      <main className="max-w-md mx-auto px-4 py-5 pb-28">{children}</main>
     </div>
   );
 }
