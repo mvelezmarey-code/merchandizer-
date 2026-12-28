@@ -7,7 +7,7 @@ const supabase = createClient(
 );
 
 /* ===================== Constantes y helpers ===================== */
-const APP_VERSION = "v1.4 · 28 dic";
+const APP_VERSION = "v1.5 · 28 dic";
 const LARGO_CODIGO = 4;
 const SUFIJO = "::merch-marey";        // Auth exige 6+ caracteres; el usuario nunca lo ve
 const aPassword = (c) => c + SUFIJO;
@@ -728,6 +728,17 @@ export default function App() {
   const [modo, setModo] = useState(null); // visita | actividad
   const [tiendas, setTiendas] = useState([]);
   const [ultima, setUltima] = useState(null);
+
+  // Siempre abrir/centrar al tope (iOS a veces conserva scroll o zoom viejo)
+  useEffect(() => {
+    const arriba = () => { try { window.scrollTo(0, 0); document.documentElement.scrollLeft = 0; document.body.scrollLeft = 0; } catch {} };
+    arriba();
+    const onVis = () => { if (document.visibilityState === "visible") arriba(); };
+    document.addEventListener("visibilitychange", onVis);
+    window.addEventListener("pageshow", arriba);
+    return () => { document.removeEventListener("visibilitychange", onVis); window.removeEventListener("pageshow", arriba); };
+  }, []);
+  useEffect(() => { try { window.scrollTo(0, 0); } catch {} }, [tab, modo, sesion]);
   const [refrescando, setRefrescando] = useState(false);
   const cargarTiendas = async () => {
     setRefrescando(true);
