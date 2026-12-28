@@ -7,7 +7,7 @@ const supabase = createClient(
 );
 
 /* ===================== Constantes y helpers ===================== */
-const APP_VERSION = "v1 · 28 dic";
+const APP_VERSION = "v1.1 · 28 dic";
 const LARGO_CODIGO = 4;
 const SUFIJO = "::merch-marey";        // Auth exige 6+ caracteres; el usuario nunca lo ve
 const aPassword = (c) => c + SUFIJO;
@@ -392,6 +392,7 @@ function NuevaVisita({ user, tiendas, onGuardado, onCancelar }) {
       if (!eUp) await supabase.from("visita_fotos").insert({ visita_id: visita.id, tipo, path, lat: ubi?.lat ?? null, lng: ubi?.lng ?? null, precision_m: ubi?.precision_m ?? null, tomada_at: ft.tomada_at });
     }
 
+    supabase.functions.invoke("visita-email", { body: { visita_id: visita.id } }).catch(() => {});
     limpiar(); setBusy(false); onGuardado();
   }
 
@@ -493,9 +494,10 @@ function NuevoGasto({ user, onGuardado, onCancelar }) {
     const nombre = `${user.id}/${Date.now()}.jpg`;
     const { error: eUp } = await supabase.storage.from("recibos").upload(nombre, foto.blob, { contentType: "image/jpeg" });
     if (!eUp) path = nombre;
-    const { error } = await supabase.from("gastos").insert({ usuario_id: user.id, tipo, descripcion: desc || null, monto: Number(monto), fecha: hoyPR(), recibo_path: path });
+    const { data: gasto, error } = await supabase.from("gastos").insert({ usuario_id: user.id, tipo, descripcion: desc || null, monto: Number(monto), fecha: hoyPR(), recibo_path: path }).select("id").single();
     setBusy(false);
     if (error) return setErr("No se pudo guardar: " + error.message);
+    if (gasto?.id) supabase.functions.invoke("gasto-email", { body: { gasto_id: gasto.id } }).catch(() => {});
     onGuardado();
   }
   return (
